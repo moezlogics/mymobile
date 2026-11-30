@@ -1,6 +1,14 @@
 import Link from "next/link"
 import { canonicalUrl } from "@lib/util/seo-url"
-import { getMmSettings, deviceFromPrice, formatPrice, mmThumb } from "@modules/mm/lib"
+import {
+  getMmSettings,
+  deviceFromPrice,
+  deviceStatus,
+  isForSale,
+  isUpcomingStatus,
+  formatPrice,
+  mmThumb,
+} from "@modules/mm/lib"
 import { MmDevice, getAllDevices, getSpecTemplate } from "@modules/mm/lib/devices"
 import {
   availabilityLabel,
@@ -85,12 +93,15 @@ export default async function MmDevicePage({ product }: { product: any }) {
   const m: Record<string, any> = { ...(product.metadata || {}), ...(dev.metadata || {}) }
   const { reviews, distribution } = await getReviews(product.id)
 
-  const specs: Record<string, any> = m.specs || {}
+  // Market status (admin "Status" spec + release date). Selling is separate.
+  const status = deviceStatus(m)
+  const avail = availabilityLabel(status)
+  // The spec sheet's "Status" row shows the same status as the badge.
+  const specs: Record<string, any> = m.specs?.status ? { ...m.specs, status: avail.label } : m.specs || {}
   const groups = buildSpecGroups(specs, template)
   const featured = deviceFeaturedSpecs(specs)
   const legacyVariants: { label: string; price: number | null }[] = (m.variants_legacy || []).filter((v: any) => v?.label)
   const fromPrice = deviceFromPrice(product)
-  const avail = availabilityLabel(m.availability)
   const ai = m.ai_score_json && m.ai_score_json.overall ? m.ai_score_json : null
   const pros: string[] = ai?.pros?.length ? ai.pros : String(m.pros || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
   const cons: string[] = ai?.cons?.length ? ai.cons : String(m.cons || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
@@ -104,8 +115,7 @@ export default async function MmDevicePage({ product }: { product: any }) {
   const imageAlts: Record<string, string> = m.image_alts || {}
   const mainImg = images[0] || ""
 
-  const release = m.release_date ? Date.parse(m.release_date) : NaN
-  const isUpcoming = m.availability === "coming_soon" || m.availability === "rumored" || (Number.isFinite(release) && release > Date.now())
+  const isUpcoming = isUpcomingStatus(status)
   const publishedTs = Date.parse(product.created_at) || Date.now()
   const updatedTs = Date.parse(product.updated_at) || publishedTs
 
@@ -146,15 +156,22 @@ export default async function MmDevicePage({ product }: { product: any }) {
   })
   if (open.length) blocks.push({ kind: "table", groups: open })
 
-  // Cart variants: legacy labels (+ prices) mapped onto Medusa variants
+  // Cart variants. Migrated phones: legacy memory labels mapped onto their
+  // Medusa variants. Phones added in the admin: the Medusa variants directly.
+  // The Medusa (admin-edited) price wins over the migrated one.
   const mVariants: any[] = product.variants || []
-  const buyVariants: BuyVariant[] = (legacyVariants.length ? legacyVariants : [{ label: "Standard", price: Number(m.price) || null }]).map(
-    (lv) => {
-      const mv = mVariants.find((v) => v.title === lv.label) || (mVariants.length === 1 ? mVariants[0] : null)
-      return { id: mv?.id || null, label: lv.label, price: lv.price ?? (Number(m.price) || null) }
-    }
-  )
-  const purchasable = m.availability === "available" && fromPrice !== null
+  const livePrice = (v: any) => Number(v?.calculated_price?.calculated_amount) || null
+  const buyVariants: BuyVariant[] = legacyVariants.length
+    ? legacyVariants.map((lv) => {
+        const mv = mVariants.find((v) => v.title === lv.label) || (mVariants.length === 1 ? mVariants[0] : null)
+        return { id: mv?.id || null, label: lv.label, price: livePrice(mv) ?? lv.price ?? (Number(m.price) || null) }
+      })
+    : mVariants.length
+    ? mVariants.map((v) => ({ id: v.id, label: v.title || "Standard", price: livePrice(v) ?? (Number(m.price) || null) }))
+    : [{ id: null, label: "Standard", price: Number(m.price) || null }]
+  const showVariants = legacyVariants.length > 0 || buyVariants.length > 1
+  // Add to Cart / Buy Now only when the admin "Selling" switch is ON (default OFF).
+  const purchasable = isForSale(m) && fromPrice !== null
 
   const dist: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }
   for (const [k, v] of Object.entries(distribution || {})) dist[Number(k)] = Number(v)
@@ -207,7 +224,12 @@ export default async function MmDevicePage({ product }: { product: any }) {
             lowPrice: Math.min(...buyVariants.map((v) => v.price || Infinity).filter(Number.isFinite)) || fromPrice,
             highPrice: Math.max(...buyVariants.map((v) => v.price || 0)) || fromPrice,
             offerCount: buyVariants.length,
-            availability: purchasable ? "https://schema.org/InStock" : "https://schema.org/PreOrder",
+            availability:
+              status === "discontinued"
+                ? "https://schema.org/Discontinued"
+                : isUpcoming
+                ? "https://schema.org/PreOrder"
+                : "https://schema.org/InStock",
             url,
           },
         }
@@ -367,14 +389,14 @@ export default async function MmDevicePage({ product }: { product: any }) {
             <div className="dp-buy">
               <MmBuyBox
                 variants={buyVariants}
-                hasLegacyVariants={legacyVariants.length > 0}
+                hasLegacyVariants={showVariants}
                 fromPrice={fromPrice}
                 priceOld={Number(m.price_old) || null}
                 priceNote={m.price_note || null}
                 priceUsd={Number(m.price_usd) || null}
                 purchasable={purchasable}
                 unavailableLabel={
-                  m.availability === "discontinued"
+                  status === "discontinued"
                     ? "This phone has been discontinued."
                     : isUpcoming
                     ? "Online ordering opens when this phone launches."

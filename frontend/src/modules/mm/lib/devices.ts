@@ -1,5 +1,6 @@
 import "server-only"
 import { cache } from "react"
+import { deviceFromPrice, deviceReleaseDate, deviceStatus } from "./index"
 
 /**
  * Catalog access for the mymobile.pk templates.
@@ -24,20 +25,53 @@ export type MmDevice = {
   metadata: Record<string, any>
   categories: { id: string; handle: string; name: string }[]
   images?: { url: string }[]
+  variants?: { id: string; title: string; calculated_price?: { calculated_amount?: number | null } | null }[]
 }
 
-const FIELDS = "id,handle,title,thumbnail,created_at,updated_at,metadata,categories.id,categories.handle,categories.name"
+const FIELDS =
+  "id,handle,title,thumbnail,created_at,updated_at,metadata,categories.id,categories.handle,categories.name," +
+  "variants.id,variants.title,*variants.calculated_price"
+
+/** Region used for prices (Pakistan). Without it Medusa returns no calculated prices. */
+const getRegionId = cache(async (): Promise<string | null> => {
+  const res = await fetch(`${BACKEND_URL}/store/regions?fields=id,*countries`, {
+    headers: PK ? { "x-publishable-api-key": PK } : {},
+    next: { revalidate: 3600, tags: ["regions"] },
+  })
+  if (!res.ok) return null
+  const { regions } = await res.json()
+  const pk = (regions || []).find((r: any) => (r.countries || []).some((c: any) => c.iso_2 === "pk"))
+  return pk?.id || regions?.[0]?.id || null
+})
+
+/**
+ * One shape for every device, whether it came from the PHP migration or was
+ * added in the admin later: release date, status and price are filled in
+ * from whichever source has them, so all templates can keep reading
+ * metadata.release_date / metadata.availability / metadata.price.
+ */
+function normalizeDevice(p: MmDevice): MmDevice {
+  const m: Record<string, any> = { ...(p.metadata || {}) }
+  const rd = deviceReleaseDate(m)
+  if (rd) m.release_date = rd
+  m.availability = deviceStatus(m)
+  const price = deviceFromPrice(p)
+  if (price !== null) m.price = price
+  return { ...p, metadata: m }
+}
 
 export const getAllDevices = cache(async (): Promise<MmDevice[]> => {
   const out: MmDevice[] = []
+  const regionId = await getRegionId()
+  const region = regionId ? `&region_id=${regionId}` : ""
   for (let offset = 0; offset < 5000; offset += 100) {
-    const res = await fetch(`${BACKEND_URL}/store/products?limit=100&offset=${offset}&fields=${FIELDS}`, {
+    const res = await fetch(`${BACKEND_URL}/store/products?limit=100&offset=${offset}&fields=${FIELDS}${region}`, {
       headers: PK ? { "x-publishable-api-key": PK } : {},
       next: { revalidate: 300, tags: ["products", "mm-devices"] },
     })
     if (!res.ok) throw new Error(`devices fetch failed: HTTP ${res.status}`)
     const { products } = await res.json()
-    out.push(...products)
+    out.push(...products.map(normalizeDevice))
     if (products.length < 100) break
   }
   return out

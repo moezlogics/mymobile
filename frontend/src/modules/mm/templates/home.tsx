@@ -109,13 +109,9 @@ export default async function MmHome() {
 
   const latest = sortLatest(all)
   const trending = sortTrending(all).slice(0, 10)
-  const nowTs = Date.now()
+  // metadata.availability is the normalized market status (see normalizeDevice)
   const upcoming = [...all]
-    .filter((d) => {
-      const a = d.metadata?.availability
-      const r = d.metadata?.release_date ? Date.parse(d.metadata.release_date) : NaN
-      return a === "coming_soon" || a === "rumored" || (Number.isFinite(r) && r > nowTs)
-    })
+    .filter((d) => d.metadata?.availability === "coming_soon" || d.metadata?.availability === "rumored")
     .sort((a, b) => (Date.parse(a.metadata?.release_date) || 0) - (Date.parse(b.metadata?.release_date) || 0))
     .slice(0, 5)
   const budget = [...all]

@@ -121,9 +121,10 @@ SMTP_FROM_NAME=My Mobile
 # GA_MEASUREMENT_ID=
 # GA_API_SECRET=
 
-# AI shopping assistant (chat widget is removed on mymobile.pk, not needed)
-# OPENAI_API_KEY=
-# OPENAI_MODEL=gpt-5-mini
+# OpenAI: REQUIRED for the admin "AI specs generator" (paste raw specs →
+# fills every spec field, route /admin/parse-specs-ai). Same key as zmobiles.pk is fine.
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-5-mini
 `,
   cdn: `# mymobile.pk CDN: /home/mymobile-cdnlive/htdocs/cdnlive.mymobile.pk/.env
 PORT=${CDN_PORT}

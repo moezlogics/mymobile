@@ -53,19 +53,77 @@ export function formatPrice(amount: any, symbol = "Rs"): string {
   return `${symbol} ${Math.round(n).toLocaleString("en-US")}`
 }
 
-/** PHP device_from_price(): lowest positive of device price + variant prices. */
+/**
+ * Lowest price of a device. The Medusa variant prices come first: that is
+ * what the admin edits, and what new phones added in the admin only have.
+ * The migrated PHP prices (metadata.price / variants_legacy) are the fallback.
+ */
 export function deviceFromPrice(p: any): number | null {
+  const live = (p?.variants || [])
+    .map((v: any) => Number(v?.calculated_price?.calculated_amount))
+    .filter((a: number) => a > 0)
+  if (live.length) return Math.min(...live)
   const m = p?.metadata || {}
   const prices: number[] = []
   if (Number(m.price) > 0) prices.push(Number(m.price))
   for (const v of m.variants_legacy || []) if (Number(v?.price) > 0) prices.push(Number(v.price))
-  if (!prices.length) {
-    for (const v of p?.variants || []) {
-      const a = v?.calculated_price?.calculated_amount
-      if (Number(a) > 0) prices.push(Number(a))
-    }
-  }
   return prices.length ? Math.min(...prices) : null
+}
+
+export type DeviceStatus = "available" | "coming_soon" | "rumored" | "discontinued"
+
+const STATUS_WORDS: Record<string, DeviceStatus> = {
+  available: "available",
+  released: "available",
+  launched: "available",
+  "in stock": "available",
+  "coming soon": "coming_soon",
+  coming_soon: "coming_soon",
+  upcoming: "coming_soon",
+  rumored: "rumored",
+  rumoured: "rumored",
+  discontinued: "discontinued",
+}
+
+/** Release date: migrated metadata.release_date, else the admin "Released" spec. */
+export function deviceReleaseDate(m: Record<string, any> | null | undefined): string | null {
+  const v = m?.release_date || m?.specs?.release_date || m?.specs?.launch_date
+  return v ? String(v) : null
+}
+
+/**
+ * The phone's market status, from the admin "Status" spec field (falls back
+ * to the migrated availability column). Has nothing to do with selling.
+ * The release date overrides a stale status: a "Coming Soon"/"Rumored"
+ * phone whose release date has passed is launched (available), and an
+ * "Available" phone dated in the future is still coming soon.
+ */
+export function deviceStatus(m: Record<string, any> | null | undefined): DeviceStatus {
+  const fromSpec = STATUS_WORDS[String(m?.specs?.status ?? "").trim().toLowerCase()]
+  const fromColumn = STATUS_WORDS[String(m?.availability ?? "").trim().toLowerCase()]
+  let s: DeviceStatus = fromSpec || fromColumn || "available"
+  const t = Date.parse(deviceReleaseDate(m) || "")
+  if (Number.isFinite(t)) {
+    const launched = t <= Date.now()
+    if (launched && (s === "coming_soon" || s === "rumored")) s = "available"
+    if (!launched && s === "available") s = "coming_soon"
+  }
+  return s
+}
+
+export const isUpcomingStatus = (s: DeviceStatus) => s === "coming_soon" || s === "rumored"
+
+/**
+ * Admin "Selling" switch (product.metadata.for_sale). Default OFF: only an
+ * explicit true shows Add to Cart / Buy Now.
+ */
+export const isForSale = (m: Record<string, any> | null | undefined) => m?.for_sale === true || m?.for_sale === "true"
+
+/** Card/price text when a phone has no price yet, by status. */
+export function noPriceLabel(s: DeviceStatus): string {
+  if (isUpcomingStatus(s)) return "Coming soon"
+  if (s === "discontinued") return "Discontinued"
+  return "Price TBA"
 }
 
 export const deviceUrl = (handle: string) => `/products/${handle}/`
