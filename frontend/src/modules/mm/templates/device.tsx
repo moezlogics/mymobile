@@ -176,7 +176,11 @@ export default async function MmDevicePage({ product }: { product: any }) {
   const dist: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }
   for (const [k, v] of Object.entries(distribution || {})) dist[Number(k)] = Number(v)
   const distMax = Math.max(1, ...Object.values(dist))
-  const hasDescription = !!String(product.description || "").replace(/<[^>]*>/g, "").trim()
+  // Admin "Long Description (rich text)" (metadata.rich_description) wins; products
+  // that only have the old product.description (all migrated ones) keep showing it.
+  const hasText = (h: unknown) => !!String(h || "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim() || /<img/i.test(String(h || ""))
+  const descriptionHtml = hasText(m.rich_description) ? String(m.rich_description) : hasText(product.description) ? String(product.description) : ""
+  const hasDescription = !!descriptionHtml
   const lbData = imagesFull.map((u, i) => ({
     src: u,
     alt: imageAlts[u] || `${product.title}${i ? ` — photo ${i + 1}` : ""}`,
@@ -586,7 +590,7 @@ export default async function MmDevicePage({ product }: { product: any }) {
             <div className="sp-sec">
               <h2>{product.title} Review &amp; Overview</h2>
             </div>
-            <div className="dp-body" dangerouslySetInnerHTML={{ __html: product.description }} />
+            <div className="dp-body" dangerouslySetInnerHTML={{ __html: descriptionHtml }} />
           </section>
         )}
 

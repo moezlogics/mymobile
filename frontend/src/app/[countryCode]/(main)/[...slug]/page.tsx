@@ -91,6 +91,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
     const description =
       product.description?.slice(0, 160) ||
+      htmlToText((product.metadata as any)?.rich_description, 160) ||
       product.subtitle ||
       `Shop ${product.title} at ${settings.site_name || "our store"}.`
 
