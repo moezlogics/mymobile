@@ -3,6 +3,14 @@
 # Site root: /home/mymobile-cdnlive/htdocs/cdnlive.mymobile.pk
 # First time: put this file + .env in the site root, then  ./pull.sh
 set -e
+# Run as the site user, never root: files built by root (.next, node_modules)
+# cannot be written by the app later (EACCES), and root gets its own PM2 that
+# fights the site user PM2 for the port (EADDRINUSE).
+if [ "$(id -u)" = "0" ] && [ "${MM_ALLOW_ROOT:-}" != "yes" ]; then
+  owner="$(stat -c %U "$(dirname "$0")")"
+  echo "!!! Do not run this as root. Run:  su - $owner -c \"cd $(cd "$(dirname "$0")" && pwd) && ./pull.sh\""
+  exit 1
+fi
 APP_DIR="cdn"
 SITE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SITE_DIR"
