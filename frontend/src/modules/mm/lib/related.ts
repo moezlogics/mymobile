@@ -2,15 +2,10 @@
  * Ports of fetch_related_devices_by_specs / _by_price / _by_brand and
  * related_devices_pad() from lib/specs.php, over the in-memory catalog.
  */
-import { MmDevice, devicePrice, specValues } from "./devices"
+import { MmDevice, devicePrice, publishTs, specValues } from "./devices"
 
 const views = (d: MmDevice) => Number(d.metadata?.views) || 0
 const lid = (d: MmDevice) => Number(d.metadata?.legacy_id) || 0
-const rel = (d: MmDevice) => {
-  const r = d.metadata?.release_date ? Date.parse(d.metadata.release_date) : NaN
-  return Number.isFinite(r) ? r : null
-}
-
 function pad(all: MmDevice[], rows: MmDevice[], limit: number, exclude: Set<string>, price: number): MmDevice[] {
   const seen = new Set(exclude)
   const out: MmDevice[] = []
@@ -113,13 +108,8 @@ export function relatedByBrand(all: MmDevice[], dev: MmDevice, price: number, li
   if (brand) {
     rows = all
       .filter((d) => !exclude.has(d.id) && d.metadata?.brand_handle === brand)
-      .sort((a, b) => {
-        const ra = rel(a)
-        const rb = rel(b)
-        if ((ra === null) !== (rb === null)) return ra === null ? 1 : -1
-        if (ra !== null && rb !== null && ra !== rb) return rb - ra
-        return views(b) - views(a)
-      })
+      // newest published first (not launch date)
+      .sort((a, b) => publishTs(b) - publishTs(a) || views(b) - views(a))
       .slice(0, limit)
   }
   return pad(all, rows, limit, exclude, price)

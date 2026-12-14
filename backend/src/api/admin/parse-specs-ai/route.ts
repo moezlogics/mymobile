@@ -1,4 +1,5 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { resolveOpenAIModel, isReasoningModel } from "../../../lib/openai-model"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const body = (req.body || {}) as { text?: string; fields?: any[] }
@@ -13,7 +14,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   }
 
   const apiKey = process.env.OPENAI_API_KEY
-  const model = process.env.OPENAI_MODEL || process.env.OPENAI_ALT_MODEL || "gpt-4o-mini"
+  // Retired models (gpt-5-mini etc.) fall back to the light default.
+  const model = resolveOpenAIModel(process.env.OPENAI_MODEL, process.env.OPENAI_ALT_MODEL)
 
   if (!apiKey) {
     return res.status(500).json({ error: "OPENAI_API_KEY is not configured in backend environment." })
@@ -53,7 +55,7 @@ Instructions:
 9. Output ONLY a valid JSON object matching this structure. No explanation, no markdown backticks, no wrap.`
 
   try {
-    const isGpt5 = /^gpt-5/i.test(model) || /^o[0-9]/i.test(model)
+    const isGpt5 = isReasoningModel(model)
 
     const requestBody: Record<string, any> = {
       model,

@@ -78,21 +78,12 @@ export const getAllDevices = cache(async (): Promise<MmDevice[]> => {
 })
 
 const legacyId = (d: MmDevice) => Number(d.metadata?.legacy_id) || 0
-const releaseTs = (d: MmDevice) => {
-  const r = d.metadata?.release_date
-  const t = r ? Date.parse(String(r)) : NaN
-  return Number.isFinite(t) ? t : null
-}
+/** When the phone was published on the site (PHP devices.created_at, kept as product.created_at). */
+export const publishTs = (d: MmDevice) => Date.parse(d.created_at) || 0
 
-/** ORDER BY d.release_date IS NULL, d.release_date DESC, d.id DESC */
+/** Newest published first: ORDER BY created_at DESC, id DESC. Launch date does not affect the order. */
 export function sortLatest(list: MmDevice[]): MmDevice[] {
-  return [...list].sort((a, b) => {
-    const ra = releaseTs(a)
-    const rb = releaseTs(b)
-    if ((ra === null) !== (rb === null)) return ra === null ? 1 : -1
-    if (ra !== null && rb !== null && ra !== rb) return rb - ra
-    return legacyId(b) - legacyId(a)
-  })
+  return [...list].sort((a, b) => publishTs(b) - publishTs(a) || legacyId(b) - legacyId(a))
 }
 
 /** ORDER BY views DESC, id DESC (trending fallback without the daily table). */

@@ -14,7 +14,7 @@ Two features in one module:
 
 ```
 OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-4o-mini   # default; tune for cost/quality
+OPENAI_MODEL=gpt-6-luna   # default; lightest current model
 AGENTIC_COMMERCE_SIGNATURE_KEY=any-strong-random-string
 ```
 
@@ -60,7 +60,7 @@ customize, set `systemPrompt` on the module options in
   options: {
     signatureKey: process.env.AGENTIC_COMMERCE_SIGNATURE_KEY,
     openaiApiKey: process.env.OPENAI_API_KEY,
-    openaiModel: process.env.OPENAI_MODEL || "gpt-4o-mini",
+    openaiModel: process.env.OPENAI_MODEL || "gpt-6-luna",
     systemPrompt: "You are a luxury jewellery concierge. Stay formal and concise.",
   },
 },
@@ -68,6 +68,6 @@ customize, set `systemPrompt` on the module options in
 
 ## Costs
 
-`gpt-4o-mini` is roughly $0.15 per 1M input tokens and $0.60 per 1M
+`gpt-6-luna` is roughly $0.10 per 1M input tokens and $0.50 per 1M
 output tokens. A typical 5-turn chat costs about $0.001. Perfectly
 sustainable as a permanent storefront feature.

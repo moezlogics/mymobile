@@ -237,7 +237,7 @@ export default defineConfig({
           "insecure-stable-agentic-signature-set-in-env"
         ),
         openaiApiKey: process.env.OPENAI_API_KEY,
-        openaiModel: process.env.OPENAI_MODEL || "gpt-4o-mini",
+        openaiModel: process.env.OPENAI_MODEL || "gpt-6-luna",
       },
     },
 

@@ -2,6 +2,7 @@ import crypto from "crypto"
 import { MedusaService, QueryContext } from "@medusajs/framework/utils"
 import { ChatSession } from "./models/chat-session"
 import { ChatMessage } from "./models/chat-message"
+import { resolveOpenAIModel, isReasoningModel, lightestEffort } from "../../lib/openai-model"
 
 export type AgenticCommerceWebhookEvent = {
   type: "order.created" | "order.updated"
@@ -25,7 +26,7 @@ type ModuleOptions = {
   signatureKey: string
   /** OpenAI API key powering the storefront chatbot. */
   openaiApiKey?: string
-  /** Defaults to gpt-4o-mini — fast, cheap, good for chat. */
+  /** Defaults to gpt-6-luna — lightest current model; retired names fall back automatically. */
   openaiModel?: string
   /** Optional system prompt the storefront sends with every chat. */
   systemPrompt?: string
@@ -839,12 +840,12 @@ class AgenticCommerceService extends MedusaService({
         metadata: {},
       }
     }
-    const model = this.options.openaiModel || process.env.OPENAI_MODEL || "gpt-5-mini"
+    const model = resolveOpenAIModel(this.options.openaiModel, process.env.OPENAI_MODEL)
     // gpt-5* on chat-completions: NO custom `temperature` (default only),
     // and `max_tokens` is rejected — must use `max_completion_tokens`.
     // It also spends reasoning tokens internally, so give headroom and
     // keep reasoning light for a snappy/cheap chatbot.
-    const isGpt5 = /^gpt-5/i.test(model)
+    const isGpt5 = isReasoningModel(model)
 
     let messages = [...initialMessages]
     const aggregateMetadata: Record<string, any> = {}
@@ -891,7 +892,7 @@ class AgenticCommerceService extends MedusaService({
               // every round (the user's "bohot slow / itna time sochne
               // mein"). "minimal" emits almost no reasoning tokens → far
               // snappier replies, and frees the token budget for output.
-              { max_completion_tokens: 2000, reasoning_effort: "minimal" }
+              { max_completion_tokens: 2000, reasoning_effort: lightestEffort(model) }
             : { temperature: 0.4, max_tokens: 600 }),
         }),
       })
