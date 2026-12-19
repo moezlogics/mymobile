@@ -15,6 +15,22 @@ APP_DIR="frontend"
 SITE_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SITE_DIR"
 
+# Files left behind by a root build/start (.next, node_modules) make the build
+# fail with EACCES (e.g. ".next/trace"). Stop early with the fix.
+me="$(id -un)"
+bad="$(find . -maxdepth 1 ! -user "$me" -print -quit 2>/dev/null || true)"
+for d in .next node_modules _build_temp logs; do
+  if [ -z "$bad" ] && [ -e "$d" ]; then
+    bad="$(find "$d" ! -user "$me" -print -quit 2>/dev/null || true)"
+  fi
+done
+if [ -n "$bad" ]; then
+  echo "!!! Some files here are not owned by $me (first one: $bad)."
+  echo "    As root run:  chown -R $me:$me $SITE_DIR"
+  echo "    then run ./pull.sh again as $me."
+  exit 1
+fi
+
 # Safety: this folder still holds the PHP site. rsync --delete would wipe it
 # (including images/ that the CDN copy needs). Refuse unless asked explicitly.
 if [ -f index.php ] || [ -f router.php ]; then
