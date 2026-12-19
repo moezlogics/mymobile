@@ -7,6 +7,7 @@ import { SiteSettings } from "@lib/data/site-settings"
  * Emits Schema.org structured data describing the storefront. The exact
  * `@type` is driven by `business_type` in site settings:
  *
+ *   - (empty) / "mobile" → MobilePhoneStore (this storefront's default)
  *   - "grocery"     → GroceryStore
  *   - "pharmacy"    → Pharmacy + medicalSpecialty
  *   - "electronics" → ElectronicsStore (consumer electronics retail)
@@ -36,17 +37,21 @@ export default function BusinessJsonLd({ settings }: { settings: SiteSettings })
 
   // Resolve business type with back-compat: an explicit `business_type`
   // wins, otherwise we sniff the legacy `pharmacy_license_number` to
-  // detect a pharmacy install. Defaults to "grocery".
+  // detect a pharmacy install. Defaults to "mobile" (MobilePhoneStore) —
+  // this is a mobile-phone shop, and the chatbot already defaults to the
+  // electronics vertical, so an unset type must not claim GroceryStore.
   const explicitType = (settings as any).business_type?.trim?.().toLowerCase()
   const legacyLicense = settings.pharmacy_license_number?.trim()
-  const businessType: "grocery" | "pharmacy" | "electronics" | "store" =
+  const businessType: "mobile" | "grocery" | "pharmacy" | "electronics" | "store" =
     explicitType === "pharmacy" || (!explicitType && legacyLicense)
       ? "pharmacy"
+      : explicitType === "grocery"
+      ? "grocery"
       : explicitType === "electronics"
       ? "electronics"
       : explicitType === "general"
       ? "store"
-      : "grocery"
+      : "mobile"
 
   // Address / hours — prefer business_* keys, fall back to pharmacy_*.
   const hours =
@@ -81,7 +86,9 @@ export default function BusinessJsonLd({ settings }: { settings: SiteSettings })
     .filter((s): s is string => Boolean(s))
 
   const schemaType =
-    businessType === "grocery"
+    businessType === "mobile"
+      ? "MobilePhoneStore"
+      : businessType === "grocery"
       ? "GroceryStore"
       : businessType === "pharmacy"
       ? "Pharmacy"
@@ -130,6 +137,17 @@ export default function BusinessJsonLd({ settings }: { settings: SiteSettings })
     }
   }
 
+  const lat = parseFloat(String(settings.business_latitude ?? ""))
+  const lng = parseFloat(String(settings.business_longitude ?? ""))
+  if (
+    Number.isFinite(lat) && Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)
+  ) {
+    data.geo = { "@type": "GeoCoordinates", latitude: lat, longitude: lng }
+  }
+
+  if (phone) data.telephone = phone
+
   if (license) {
     data.identifier = {
       "@type": "PropertyValue",
@@ -142,7 +160,7 @@ export default function BusinessJsonLd({ settings }: { settings: SiteSettings })
   // Electronics-storefronts: surface accepted payment methods + currency
   // so Google can render them in the Knowledge Panel. Fixed at PKR for
   // now; revisit when the storefront expands beyond Pakistan.
-  if (businessType === "electronics") {
+  if (businessType === "electronics" || businessType === "mobile") {
     data.currenciesAccepted = "PKR"
     data.paymentAccepted = "Cash, Credit Card, Debit Card, Bank Transfer"
   }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react"
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import SpecSheet from "@modules/products/components/spec-sheet"
 import { buildSpecGroups } from "@lib/util/spec-groups"
 import {
@@ -8,6 +8,74 @@ import {
   buildSpecGroupsFromTemplate,
 } from "@lib/util/spec-template"
 import dynamic from "next/dynamic"
+
+/**
+ * Split rich-description HTML into `parts` pieces at TOP-LEVEL block
+ * boundaries only (after a closing </p>, </ul>, </h2>, </table> … at
+ * nesting depth 0), so each piece is valid HTML on its own. Cut points are
+ * spread evenly by length and preferably land just before a heading.
+ * Returns fewer pieces when the text is too short to split.
+ */
+const BLOCK_TAGS = new Set([
+  "p", "ul", "ol", "table", "blockquote", "figure", "h1", "h2", "h3",
+  "h4", "h5", "h6", "div", "section", "pre", "hr",
+])
+const VOID_TAGS = new Set([
+  "br", "img", "hr", "input", "meta", "link", "source", "wbr", "col", "area",
+])
+function splitHtmlBlocks(html: string, parts: number): string[] {
+  if (parts <= 1) return [html]
+  const boundaries: number[] = []
+  const tagRe = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(\/?)>/g
+  let depth = 0
+  let m: RegExpExecArray | null
+  while ((m = tagRe.exec(html))) {
+    const closing = m[1] === "/"
+    const name = m[2].toLowerCase()
+    const selfClosing = m[3] === "/" || VOID_TAGS.has(name)
+    if (selfClosing) {
+      if (depth === 0 && name === "hr") boundaries.push(tagRe.lastIndex)
+      continue
+    }
+    if (closing) {
+      depth = Math.max(0, depth - 1)
+      // Never cut right after a heading — it must stay with its text.
+      if (depth === 0 && BLOCK_TAGS.has(name) && !/^h[1-6]$/.test(name))
+        boundaries.push(tagRe.lastIndex)
+    } else {
+      depth++
+    }
+  }
+  // Drop the final boundary (end of text) — nothing would follow it.
+  const usable = boundaries.filter((b) => html.slice(b).trim().length > 0)
+  if (usable.length === 0) return [html]
+
+  const cuts: number[] = []
+  for (let i = 1; i < parts; i++) {
+    const target = (html.length * i) / parts
+    // Prefer a boundary that is followed by a heading, near the target.
+    let best = -1
+    let bestScore = Infinity
+    for (const b of usable) {
+      if (cuts.length && b <= cuts[cuts.length - 1]) continue
+      const beforeHeading = /^\s*<h[2-4]\b/i.test(html.slice(b, b + 20))
+      const score = Math.abs(b - target) * (beforeHeading ? 0.6 : 1)
+      if (score < bestScore) {
+        bestScore = score
+        best = b
+      }
+    }
+    if (best > 0) cuts.push(best)
+  }
+  const out: string[] = []
+  let prev = 0
+  for (const c of cuts) {
+    out.push(html.slice(prev, c))
+    prev = c
+  }
+  out.push(html.slice(prev))
+  return out.filter((x) => x.trim().length > 0)
+}
 
 const DynamicProductReviews = dynamic(() => import("@modules/products/components/product-reviews"), { ssr: false })
 
@@ -78,10 +146,33 @@ export default function ProductDescriptionTabs({
   productId,
   productTitle,
 }: Props) {
-  const englishHtml = (richDescriptionEn ?? richDescription)?.trim() || null
+  // Rich HTML descriptions (mymobile.pk import, admin editor) can also
+  // arrive in `plainDescription` — treat those as rich HTML too.
+  const englishHtml =
+    (richDescriptionEn ?? richDescription)?.trim() ||
+    (plainDescription && /<[a-z][\s\S]*>/i.test(plainDescription)
+      ? plainDescription.trim()
+      : null)
   const urduHtml = richDescriptionUr?.trim() || null
   const hasEnglish = !!(englishHtml || plainDescription)
   const hasUrdu = !!urduHtml
+
+  // Related-phone rows (Similar Price / Similar Specs / More from Brand)
+  // are woven INTO the description text — not between spec tables, which
+  // used to scatter the specification sheet across the page.
+  const relatedSlots = [similarBudgetSlot, similarSpecsSlot, sameBrandSlot].filter(
+    Boolean
+  ) as React.ReactNode[]
+  const englishParts = useMemo(
+    () =>
+      englishHtml ? splitHtmlBlocks(englishHtml, relatedSlots.length + 1) : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [englishHtml, relatedSlots.length]
+  )
+  // Slots that found no gap inside the text are shown after it.
+  const leftoverSlots = englishHtml
+    ? relatedSlots.slice(Math.max(0, englishParts.length - 1))
+    : relatedSlots
 
   const specGroups = useMemo(
     () =>
@@ -331,9 +422,6 @@ export default function ProductDescriptionTabs({
               inTheBox={inTheBox}
               template={template}
               adSlot={adSlot}
-              similarBudgetSlot={similarBudgetSlot}
-              similarSpecsSlot={similarSpecsSlot}
-              sameBrandSlot={sameBrandSlot}
             />
           </div>
         )}
@@ -354,14 +442,34 @@ export default function ProductDescriptionTabs({
               className="prose prose-sm max-w-none text-ink/80 leading-relaxed prose-strong:font-semibold prose-headings:font-semibold"
             >
               {englishHtml ? (
-                <div dangerouslySetInnerHTML={{ __html: englishHtml }} />
-              ) : plainDescription && /<[a-z][\s\S]*>/i.test(plainDescription) ? (
-                // Rich HTML descriptions (mymobile.pk import, admin editor).
-                <div dangerouslySetInnerHTML={{ __html: plainDescription }} />
+                englishParts.map((part, i) => (
+                  <React.Fragment key={i}>
+                    <div dangerouslySetInnerHTML={{ __html: part }} />
+                    {i < englishParts.length - 1 && relatedSlots[i] && (
+                      <div className="not-prose my-4">{relatedSlots[i]}</div>
+                    )}
+                  </React.Fragment>
+                ))
               ) : (
                 <p className="whitespace-pre-line">{plainDescription}</p>
               )}
             </div>
+            {leftoverSlots.length > 0 && (
+              <div className="flex flex-col gap-2 mt-4">
+                {leftoverSlots.map((slot, i) => (
+                  <div key={i}>{slot}</div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* No description at all → related phones sit after the specs. */}
+        {!hasEnglish && relatedSlots.length > 0 && (
+          <div className="flex flex-col gap-2 pb-6">
+            {relatedSlots.map((slot, i) => (
+              <div key={i}>{slot}</div>
+            ))}
           </div>
         )}
 

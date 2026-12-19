@@ -384,6 +384,14 @@ export default function ProductReviews({ productId, productTitle }: { productId:
     <section className="flex flex-col gap-5 w-full">
       {/* Summary + Write review */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-surface rounded-xl p-4 border border-line">
+        {/* No "0.0 / Based on 0 reviews" scorecard — with zero reviews it
+            reads as a bad rating. Show a plain prompt instead (and nothing
+            while loading). The JSON-LD already omits aggregateRating at 0. */}
+        {total === 0 ? (
+          <p className="text-sm font-semibold text-black">
+            {loading ? "Reviews" : "No reviews yet"}
+          </p>
+        ) : (
         <div className="flex items-center gap-3">
           <div className="text-3xl font-extrabold text-black leading-none">
             {avg.toFixed(1)}
@@ -399,6 +407,7 @@ export default function ProductReviews({ productId, productTitle }: { productId:
             </span>
           </div>
         </div>
+        )}
         
         <button
           onClick={() => setShowReviewModal(true)}
@@ -417,7 +426,7 @@ export default function ProductReviews({ productId, productTitle }: { productId:
       ) : reviews.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line bg-surface/50 px-5 py-8 text-center">
           <i className="ph ph-star text-3xl text-ink/20 block mx-auto mb-2" aria-hidden />
-          <p className="text-xs font-medium text-ink/40">No reviews yet. Be the first to leave one.</p>
+          <p className="text-xs font-medium text-ink/40">Be the first to review {productTitle || "this product"}.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">

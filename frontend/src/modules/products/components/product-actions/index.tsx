@@ -6,7 +6,7 @@ import { notifyCartUpdated } from "@lib/context/user-data-context"
 
 import { HttpTypes } from "@medusajs/types"
 import { isEqual } from "lodash"
-import { useParams, usePathname, useSearchParams } from "next/navigation"
+import { useParams, usePathname } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 import ProductPrice from "../product-price"
 
@@ -51,8 +51,11 @@ export default function ProductActions({
   const router = useRouter()
   const pathname = usePathname()
 
-  const searchParams = useSearchParams()
-  const vId = searchParams.get("v_id")
+  // NOTE: do NOT call useSearchParams() here. This component renders
+  // outside its own <Suspense>, so that hook made Next.js bail the WHOLE
+  // product page (H1, price, specs, Product JSON-LD) out to client-side
+  // rendering — crawlers got only a skeleton. ?v_id= is read from
+  // window.location in the mount effect below instead.
 
   const [options, setOptions] = useState<Record<string, string | undefined>>(() => {
     const variants = product.variants ?? []

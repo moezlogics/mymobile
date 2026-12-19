@@ -7,23 +7,33 @@ type Props = {
   scripts: string[]
 }
 
-function injectScriptBlock(html: string) {
+/**
+ * Inject one <script> block. Resolves once it has run: an external script
+ * resolves on load/error, so the inline block after it (e.g. LaraPush's
+ * LoadLaraPush() right after larapush-popup.min.js) sees what it defined.
+ */
+function injectScriptBlock(html: string): Promise<void> {
   const tpl = document.createElement("template")
   tpl.innerHTML = html.trim()
   const src = tpl.content.querySelector("script")
-  if (!src) return
+  if (!src) return Promise.resolve()
 
   const s = document.createElement("script")
   for (const attr of src.attributes) {
     s.setAttribute(attr.name, attr.value)
   }
   if (src.src) {
-    s.async = true
-    s.src = src.src
-  } else {
-    s.text = src.text || src.textContent || ""
+    return new Promise((resolve) => {
+      s.async = true
+      s.onload = () => resolve()
+      s.onerror = () => resolve()
+      s.src = src.src
+      document.head.appendChild(s)
+    })
   }
+  s.text = src.text || src.textContent || ""
   document.head.appendChild(s)
+  return Promise.resolve()
 }
 
 /**
@@ -35,10 +45,11 @@ export default function DeferredHeadScripts({ scripts }: Props) {
   useEffect(() => {
     if (!scripts.length) return
 
-    const run = () => {
+    // In order, like normal <script> tags: each block waits for the one before.
+    const run = async () => {
       for (const block of scripts) {
         try {
-          injectScriptBlock(block)
+          await injectScriptBlock(block)
         } catch {
           /* ignore malformed admin snippets */
         }

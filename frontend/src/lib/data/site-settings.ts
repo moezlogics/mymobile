@@ -42,6 +42,8 @@ export type SiteSettings = {
   business_locality?: string
   business_region?: string
   business_postal_code?: string
+  business_latitude?: string
+  business_longitude?: string
   business_license_number?: string
   business_opening_hours?: string
   business_price_range?: string

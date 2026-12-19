@@ -20,6 +20,7 @@ import { getPreorderState } from "@lib/util/preorder"
 import { getProductPrice } from "@lib/util/get-product-price"
 import { getProductPath } from "@lib/util/product"
 import { canonicalUrl } from "@lib/util/seo-url"
+import { isForSale } from "@lib/util/for-sale"
 
 import LazyGoogleAd from "@modules/common/components/google-ad/lazy-google-ad"
 import dynamic from "next/dynamic"
@@ -44,25 +45,50 @@ type ProductTemplateProps = {
   images: HttpTypes.StoreProductImage[]
 }
 
-function resolveAvailability(product: HttpTypes.StoreProduct): string {
-  // Pre-order takes precedence â€” once the admin flips
+function variantInStock(v: any): boolean {
+  if (v?.allow_backorder) return true
+  if (v?.manage_inventory === false) return true
+  return typeof v?.inventory_quantity === "number" && v.inventory_quantity > 0
+}
+
+/**
+ * Schema.org availability — only claims InStock when it is actually true.
+ * A product switched off for online sale (metadata.for_sale = false) is a
+ * price/spec listing, not a stock claim, so availability is omitted
+ * entirely rather than asserting InStock (or a false OutOfStock).
+ */
+function resolveAvailability(
+  product: HttpTypes.StoreProduct,
+  variant?: any
+): string | undefined {
+  // Pre-order takes precedence — once the admin flips
   // `metadata.preorder_open` on (and `launch_date` is in the future),
   // surface a PreOrder availability to Google instead of OutOfStock.
   const pre = getPreorderState(product.metadata)
   if (pre.isPreorder) return "https://schema.org/PreOrder"
+  if (!isForSale(product.metadata as any)) return undefined
 
-  const variants = product.variants ?? []
-  const anyAvailable = variants.some((v) => {
-    if ((v as any).allow_backorder) return true
-    if ((v as any).manage_inventory === false) return true
-    return (
-      typeof (v as any).inventory_quantity === "number" &&
-      (v as any).inventory_quantity > 0
-    )
-  })
-  return anyAvailable
+  const available = variant
+    ? variantInStock(variant)
+    : (product.variants ?? []).some(variantInStock)
+  return available
     ? "https://schema.org/InStock"
     : "https://schema.org/OutOfStock"
+}
+
+/** New / Used / Refurbished from the variant's title or option values. */
+function resolveCondition(variant?: any): string {
+  const text = [
+    variant?.title,
+    ...((variant?.options ?? []) as any[]).map((o) => o?.value),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+  if (/refurb/.test(text)) return "https://schema.org/RefurbishedCondition"
+  if (/\bused\b|second[\s-]?hand|open[\s-]?box/.test(text))
+    return "https://schema.org/UsedCondition"
+  return "https://schema.org/NewCondition"
 }
 
 /**
@@ -378,7 +404,7 @@ const ProductTemplate = async ({
         price: resolvedPrice,
         url: productUrl,
         availability: resolveAvailability(product),
-        itemCondition: "https://schema.org/NewCondition",
+        itemCondition: resolveCondition(product.variants?.[0]),
         priceValidUntil,
         seller: sellerRef,
         // 7-day easy returns â€” mirrors the TrustBadges promise.
@@ -457,7 +483,30 @@ const ProductTemplate = async ({
       : product.collection?.title
       ? { "@type": "Brand", name: product.collection.title }
       : undefined,
-    offers: offer,
+    offers: (() => {
+      // One Offer per priced variant (e.g. PTA / Non-PTA, storage sizes,
+      // New / Used) so each gets its own price, condition and stock —
+      // instead of a single offer that blends them.
+      const variants = (product.variants ?? []) as any[]
+      if (!offer || variants.length < 2) return offer
+      const perVariant = variants
+        .map((v) => {
+          const amount = v?.calculated_price?.calculated_amount
+          if (typeof amount !== "number" || amount <= 0) return null
+          const o: Record<string, any> = {
+            ...offer,
+            name: v.title || undefined,
+            sku: v.sku || undefined,
+            price: amount,
+            availability: resolveAvailability(product, v),
+            itemCondition: resolveCondition(v),
+          }
+          if (!o.availability) delete o.availability
+          return o
+        })
+        .filter(Boolean)
+      return perVariant.length > 1 ? perVariant : offer
+    })(),
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": productUrl,

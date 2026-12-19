@@ -43,6 +43,8 @@ const DEFAULT_KEYS = [
   "business_locality",
   "business_region",
   "business_postal_code",
+  "business_latitude",
+  "business_longitude",
   "business_license_number",
   "business_opening_hours",
   "business_price_range",
@@ -511,16 +513,16 @@ const Page = () => {
 
       <Section
         title="Business Profile"
-        description="Drives the JSON-LD structured data (GroceryStore / Pharmacy / Store) Google indexes, and the live system prompt the AI assistant runs with. Defaults to grocery."
+        description="Drives the JSON-LD structured data (MobilePhoneStore / ElectronicsStore / GroceryStore / Pharmacy / Store) Google indexes, and the live system prompt the AI assistant runs with. Empty = mobile phone store. Fill Contact phone + address and City/Region below so Google gets a complete local business."
       >
         <Field
           label="Business type"
-          help={`"grocery" (default) · "pharmacy" · "general". Controls Schema.org @type and the chatbot's domain guardrails.`}
+          help={`Leave empty for a mobile phone store (MobilePhoneStore) · "electronics" · "grocery" · "pharmacy" · "general". Controls Schema.org @type and the chatbot's domain guardrails.`}
         >
           <Input
             value={settings.business_type}
             onChange={(e: any) => set("business_type", e.target.value)}
-            placeholder="grocery"
+            placeholder="(empty = mobile phone store)"
           />
         </Field>
         <Field label="Country" help="ISO 3166-1 alpha-2, e.g. PK">
@@ -549,6 +551,23 @@ const Page = () => {
             value={settings.business_postal_code}
             onChange={(e: any) => set("business_postal_code", e.target.value)}
             placeholder="75500"
+          />
+        </Field>
+        <Field
+          label="Latitude"
+          help="Shop location for Google (right-click the shop in Google Maps → copy the first number)."
+        >
+          <Input
+            value={settings.business_latitude}
+            onChange={(e: any) => set("business_latitude", e.target.value)}
+            placeholder="30.1575"
+          />
+        </Field>
+        <Field label="Longitude" help="The second number from Google Maps.">
+          <Input
+            value={settings.business_longitude}
+            onChange={(e: any) => set("business_longitude", e.target.value)}
+            placeholder="71.5249"
           />
         </Field>
         <Field

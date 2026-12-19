@@ -228,12 +228,13 @@ export default async function MmDevicePage({ product }: { product: any }) {
             lowPrice: Math.min(...buyVariants.map((v) => v.price || Infinity).filter(Number.isFinite)) || fromPrice,
             highPrice: Math.max(...buyVariants.map((v) => v.price || 0)) || fromPrice,
             offerCount: buyVariants.length,
-            availability:
-              status === "discontinued"
-                ? "https://schema.org/Discontinued"
-                : isUpcoming
-                ? "https://schema.org/PreOrder"
-                : "https://schema.org/InStock",
+            // Same answer as the page: InStock/PreOrder only when online ordering is on
+            // (admin "Selling" switch). Otherwise no availability claim at all.
+            ...(status === "discontinued"
+              ? { availability: "https://schema.org/Discontinued" }
+              : purchasable
+              ? { availability: isUpcoming ? "https://schema.org/PreOrder" : "https://schema.org/InStock" }
+              : {}),
             url,
           },
         }

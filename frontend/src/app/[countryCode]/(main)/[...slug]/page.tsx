@@ -16,6 +16,7 @@ import { getImagesForVariant } from "@lib/util/product"
 
 
 import MmDevicePage from "@modules/mm/templates/device"
+import { deviceStatus, isForSale, isUpcomingStatus } from "@modules/mm/lib"
 import { MmBrandArchive, MmCategoryArchive } from "@modules/mm/templates/archive-pages"
 
 // ISR: the shared page shell (product / category / brand) is rendered once
@@ -118,29 +119,35 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
       (product.metadata as any)?.gtin ||
       (firstVariant as any)?.barcode
     const brandForOg =
-      (product.metadata as any)?.brand || product.collection?.title
+      productBrand?.name || (product.metadata as any)?.brand || product.collection?.title
 
+    // Same availability answer as the visible page and its Product JSON-LD:
+    // "in stock" / "preorder" only when the admin "Selling" switch is ON.
+    const pm = (product.metadata || {}) as Record<string, any>
+    const marketStatus = deviceStatus(pm)
+    const ogAvailability =
+      marketStatus === "discontinued"
+        ? "discontinued"
+        : isForSale(pm) && price
+        ? isUpcomingStatus(marketStatus)
+          ? "preorder"
+          : "in stock"
+        : null
+
+    // og:type stays "website" (openGraph below, as on the PHP site); a second
+    // og:type here produced two conflicting tags.
     const ogProduct: Record<string, string> = {
-      "og:type": "product",
       ...(price && {
         "product:price:amount": String(price),
         "product:price:currency": (currency || "PKR").toUpperCase(),
       }),
-      "product:availability": (product.variants ?? []).some(
-        (v: any) =>
-          v.allow_backorder ||
-          v.manage_inventory === false ||
-          (typeof v.inventory_quantity === "number" && v.inventory_quantity > 0)
-      )
-        ? "in stock"
-        : "out of stock",
+      ...(ogAvailability && { "product:availability": ogAvailability }),
       "product:condition": "new",
       "product:retailer_item_id": firstVariant?.sku || product.id,
       ...(gtinForOg && { "product:retailer_part_no": String(gtinForOg) }),
       ...(brandForOg && { "product:brand": String(brandForOg) }),
-      ...(product.categories?.[0]?.name && {
-        "product:category": product.categories[0].name,
-      }),
+      // Categories here are spec buckets ("8 GB RAM"), not a product category.
+      "product:category": "Mobile Phones",
       // Real system timestamps — ensures Google indexes the actual
       // creation/modification dates instead of spec metadata (launch_date).
       ...(product.created_at && {
