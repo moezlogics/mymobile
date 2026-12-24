@@ -18,6 +18,7 @@ import {
   SpecTemplateField,
   templateFieldKeys,
 } from "../lib/spec-template"
+import { patchMetadata } from "../lib/metadata-patch"
 
 type ProductWithCategories = {
   id: string
@@ -106,8 +107,9 @@ async function saveProductSpecs(
   keySpecs: string[],
   existingMetadata: Record<string, any>
 ) {
+  void existingMetadata
+  // Only this widget's keys — merged server-side into the CURRENT metadata.
   const next: Record<string, any> = {
-    ...existingMetadata,
     comparable,
     // Drop empty values from specs
     specs: Object.keys(specs).length
@@ -119,13 +121,7 @@ async function saveProductSpecs(
       : null,
     key_specs: keySpecs.length ? keySpecs : null,
   }
-  const res = await fetch(`/admin/products/${productId}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ metadata: next }),
-  })
-  if (!res.ok) throw new Error(await res.text())
+  await patchMetadata("product", productId, next)
 }
 
 const ProductTechSpecWidget = () => {

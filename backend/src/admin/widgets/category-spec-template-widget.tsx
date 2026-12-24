@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
 import { A, adminHelpText } from "../lib/admin-theme"
+import { patchMetadata } from "../lib/metadata-patch"
 
 type CategoryMetaResponse = {
   product_category?: {
@@ -134,20 +135,10 @@ const CategorySpecTemplateWidget = () => {
     if (!categoryId) return
     setSaving(true)
     try {
-      const nextMeta = { ...savedMeta }
-      if (selectedTemplateId === "none") {
-        nextMeta.spec_template_id = null
-      } else {
-        nextMeta.spec_template_id = selectedTemplateId
-      }
-
-      const res = await fetch(`/admin/product-categories/${categoryId}`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ metadata: nextMeta }),
+      // Only `spec_template_id` — merged server-side into the CURRENT metadata.
+      const nextMeta = await patchMetadata("product_category", categoryId, {
+        spec_template_id: selectedTemplateId === "none" ? null : selectedTemplateId,
       })
-      if (!res.ok) throw new Error(await res.text())
 
       setSavedMeta(nextMeta)
       toast.success("Category spec template association saved")

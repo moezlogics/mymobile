@@ -229,12 +229,17 @@ const Page = () => {
   const [settings, setSettings] = useState<SettingsState>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // Values as last loaded/saved — Save sends ONLY keys that differ, so a
+  // second open tab (or another settings page) is never overwritten with
+  // this page's stale copy.
+  const savedRef = useRef<SettingsState>({})
 
   useEffect(() => {
     fetchSettings()
       .then((s) => {
         const full: SettingsState = {}
         for (const k of DEFAULT_KEYS) full[k] = s[k] ?? ""
+        savedRef.current = { ...full }
         setSettings(full)
       })
       .catch((e) => toast.error("Load failed: " + (e as Error).message))
@@ -249,9 +254,15 @@ const Page = () => {
     try {
       const cleaned: Record<string, string> = {}
       for (const k of Object.keys(settings)) {
-        cleaned[k] = settings[k] ?? ""
+        const v = settings[k] ?? ""
+        if (v !== (savedRef.current[k] ?? "")) cleaned[k] = v
+      }
+      if (!Object.keys(cleaned).length) {
+        toast.info("No changes to save")
+        return
       }
       await saveSettings(cleaned)
+      savedRef.current = { ...savedRef.current, ...cleaned }
       toast.success("Settings saved")
     } catch (e) {
       toast.error("Save failed: " + (e as Error).message)

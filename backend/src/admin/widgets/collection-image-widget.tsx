@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import { uploadFile } from "../lib/settings-sdk"
 import { A } from "../lib/admin-theme"
+import { patchMetadata } from "../lib/metadata-patch"
 
 async function getCollection(id: string) {
   const res = await fetch(`/admin/collections/${id}`, { credentials: "include" })
@@ -20,17 +21,9 @@ async function updateCollectionMetadata(
   id: string,
   patch: Record<string, any>
 ) {
-  const current = await getCollection(id)
-  const existing = (current?.collection?.metadata || {}) as Record<string, any>
-  const merged = { ...existing, ...patch }
-  const res = await fetch(`/admin/collections/${id}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ metadata: merged }),
-  })
-  if (!res.ok) throw new Error(await res.text())
-  return res.json()
+  // Merged server-side in one statement (a read-then-write here could
+  // still race with the SEO widget saving at the same moment).
+  return patchMetadata("product_collection", id, patch)
 }
 
 const CollectionImageWidget = () => {

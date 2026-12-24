@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import RichEditor from "../components/RichEditor"
 import { A, adminHelpText } from "../lib/admin-theme"
+import { patchMetadata } from "../lib/metadata-patch"
 
 /**
  * Product SEO + Rich Description widget.
@@ -56,19 +57,14 @@ async function saveProductSeo(
   patch: { meta_title: string; meta_description: string; rich_description: string },
   existingMetadata: Record<string, any>
 ) {
-  const next = {
-    ...existingMetadata,
+  // Only this widget's keys — merged server-side into the CURRENT
+  // metadata, so saving content can no longer wipe specs (and vice versa).
+  void existingMetadata
+  await patchMetadata("product", productId, {
     meta_title: patch.meta_title.trim() || null,
     meta_description: patch.meta_description.trim() || null,
     rich_description: patch.rich_description?.trim() || null,
-  }
-  const res = await fetch(`/admin/products/${productId}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ metadata: next }),
   })
-  if (!res.ok) throw new Error(await res.text())
 }
 
 const ProductSeoWidget = () => {

@@ -95,6 +95,12 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [rateLimit({ bucket: "guest-read", max: 60, windowMs: 60_000 })],
     },
+    /* ── Widget metadata saves carry long rich descriptions ───────── */
+    {
+      matcher: "/admin/metadata-patch",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "4mb" },
+    },
     {
       matcher: "/admin/bundled-products",
       methods: ["POST"],

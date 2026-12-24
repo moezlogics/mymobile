@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import { cdnUpload } from "../lib/cdn-upload"
 import { A, adminHelpText } from "../lib/admin-theme"
+import { patchMetadata } from "../lib/metadata-patch"
 
 /**
  * Product Videos widget — injected on the product detail page in the
@@ -88,18 +89,11 @@ async function saveProductVideos(
   videos: VideoEntry[],
   existingMetadata: Record<string, any>
 ): Promise<void> {
-  const res = await fetch(`/admin/products/${productId}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      metadata: {
-        ...existingMetadata,
-        videos: videos.length > 0 ? videos : null,
-      },
-    }),
+  // Only `videos` is sent — merged server-side into the CURRENT metadata.
+  void existingMetadata
+  await patchMetadata("product", productId, {
+    videos: videos.length > 0 ? videos : null,
   })
-  if (!res.ok) throw new Error(await res.text())
 }
 
 // ── Component ───────────────────────────────────────────────────────

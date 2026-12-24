@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import RichEditor from "../components/RichEditor"
 import { A, adminHelpText } from "../lib/admin-theme"
+import { patchMetadata } from "../lib/metadata-patch"
 
 /**
  * Collection SEO + content widget.
@@ -53,19 +54,13 @@ async function saveCollectionSeo(
   patch: { meta_title: string; meta_description: string; content: string },
   existingMetadata: Record<string, any>
 ) {
-  const next = {
-    ...existingMetadata,
+  void existingMetadata
+  // Only this widget's keys — merged server-side into the CURRENT metadata.
+  await patchMetadata("product_collection", id, {
     meta_title: patch.meta_title.trim() || null,
     meta_description: patch.meta_description.trim() || null,
     content: patch.content?.trim() || null,
-  }
-  const res = await fetch(`/admin/collections/${id}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ metadata: next }),
   })
-  if (!res.ok) throw new Error(await res.text())
 }
 
 const CollectionSeoWidget = () => {

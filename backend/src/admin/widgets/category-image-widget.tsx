@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import { cdnUpload } from "../lib/cdn-upload"
 import { A, adminHelpText } from "../lib/admin-theme"
+import { patchMetadata } from "../lib/metadata-patch"
 
 /**
  * Category Featured Image widget.
@@ -42,7 +43,9 @@ async function saveImage(
   existingMetadata: Record<string, any>,
   alt: string | null
 ) {
-  const next: Record<string, any> = { ...existingMetadata }
+  void existingMetadata
+  // Only image keys — merged server-side into the CURRENT metadata.
+  const next: Record<string, any> = {}
   if (imageUrl) {
     next.image = imageUrl
     if (alt) next.image_alt = alt
@@ -50,13 +53,7 @@ async function saveImage(
     next.image = null
     next.image_alt = null
   }
-  const res = await fetch(`/admin/product-categories/${id}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ metadata: next }),
-  })
-  if (!res.ok) throw new Error(await res.text())
+  await patchMetadata("product_category", id, next)
 }
 
 const CategoryImageWidget = () => {

@@ -2,6 +2,7 @@ import { defineWidgetConfig } from "@medusajs/admin-sdk"
 import { Container, Heading, Switch, Label, Button, toast } from "@medusajs/ui"
 import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
+import { patchMetadata } from "../lib/metadata-patch"
 
 /**
  * Product "Selling" widget.
@@ -41,14 +42,10 @@ async function saveForSale(
   forSale: boolean,
   existingMetadata: Record<string, any>
 ) {
-  const next = { ...existingMetadata, for_sale: forSale }
-  const res = await fetch(`/admin/products/${productId}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ metadata: next }),
-  })
-  if (!res.ok) throw new Error(await res.text())
+  // Only `for_sale` is sent — merged server-side into the CURRENT
+  // metadata so other widgets' saves are never overwritten.
+  void existingMetadata
+  await patchMetadata("product", productId, { for_sale: forSale })
 }
 
 const ProductSellingWidget = () => {

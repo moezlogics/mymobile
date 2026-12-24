@@ -11,6 +11,7 @@ import {
 import { useEffect, useState, useRef, useCallback } from "react"
 import { useParams } from "react-router-dom"
 import { A, adminHelpText } from "../lib/admin-theme"
+import { patchMetadata } from "../lib/metadata-patch"
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -36,19 +37,6 @@ async function fetchProductMetadata(
   if (!res.ok) throw new Error(await res.text())
   const { product } = await res.json()
   return (product?.metadata || {}) as Record<string, any>
-}
-
-async function saveMetadata(
-  productId: string,
-  metadata: Record<string, any>
-) {
-  const res = await fetch(`/admin/products/${productId}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ metadata }),
-  })
-  if (!res.ok) throw new Error(await res.text())
 }
 
 async function searchProducts(query: string): Promise<ProductHit[]> {
@@ -219,11 +207,10 @@ const ProductFbtWidget = () => {
     if (!productId) return
     setSaving(true)
     try {
-      const nextMeta = {
-        ...savedMetadata,
+      // Only `fbt_ids` — merged server-side into the CURRENT metadata.
+      const nextMeta = await patchMetadata("product", productId, {
         fbt_ids: fbtIds.length > 0 ? fbtIds : null,
-      }
-      await saveMetadata(productId, nextMeta)
+      })
       setSavedMetadata(nextMeta)
       initialIds.current = [...fbtIds]
       toast.success("Frequently Bought Together saved")
