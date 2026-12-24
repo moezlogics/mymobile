@@ -1,5 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
+// Moves products to the top of "newest" lists. updated_at is left alone on purpose:
+// it feeds the sitemap lastmod and must only change when the content changes.
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   try {
     const manager = req.scope.resolve("__pg_connection__")
@@ -14,8 +16,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
           WHERE id = ANY(?)
         )
         UPDATE product
-        SET created_at = NOW() + (ordered_products.row_num * INTERVAL '1 second'),
-            updated_at = NOW() + (ordered_products.row_num * INTERVAL '1 second')
+        SET created_at = NOW() + (ordered_products.row_num * INTERVAL '1 second')
         FROM ordered_products
         WHERE product.id = ordered_products.id
       `, [product_ids])
@@ -27,8 +28,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
           FROM product
         )
         UPDATE product
-        SET created_at = NOW() + (ordered_products.row_num * INTERVAL '1 second'),
-            updated_at = NOW() + (ordered_products.row_num * INTERVAL '1 second')
+        SET created_at = NOW() + (ordered_products.row_num * INTERVAL '1 second')
         FROM ordered_products
         WHERE product.id = ordered_products.id
       `)

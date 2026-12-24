@@ -90,8 +90,8 @@ export default function DateUpdatePage() {
   const triggerUpdateDates = async (idsToUpdate: string[]) => {
     const isBulkAll = idsToUpdate.length === 0
     const confirmMessage = isBulkAll
-      ? "Are you sure you want to update publication and modification timestamps for ALL products in the database?"
-      : `Are you sure you want to update publication and modification timestamps for the ${idsToUpdate.length} selected product(s)?`
+      ? "Are you sure you want to update publication timestamps for ALL products in the database?"
+      : `Are you sure you want to update publication timestamps for the ${idsToUpdate.length} selected product(s)?`
 
     if (!window.confirm(confirmMessage)) {
       return
@@ -131,7 +131,7 @@ export default function DateUpdatePage() {
             <ArrowPath /> Product Dates Updater
           </Heading>
           <p style={adminDescription}>
-            Manage and update publication/modification dates to control search engine indexing freshness.
+            Update publication dates to move products to the top of newest lists. The modified date (sitemap lastmod) only changes when a product is edited.
           </p>
         </div>
       </div>

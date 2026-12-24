@@ -6,6 +6,7 @@ import { MmBrandArchive, MmCategoryArchive, MmSearchResults } from "@modules/mm/
 import { getBrandByPath } from "@lib/data/brands"
 import { getCategoryByHandle } from "@lib/data/categories"
 import { getSiteSettings } from "@lib/data/site-settings"
+import { buildListing } from "@modules/mm/lib/listing"
 
 /**
  * Filtered / sorted / paginated / searched listing URLs
@@ -14,7 +15,8 @@ import { getSiteSettings } from "@lib/data/site-settings"
  * The middleware rewrites ONLY requests that carry listing query params here
  * (as ?__path=/samsung/&…); the bare archive URL stays on the ISR-cached
  * catch-all. Like the PHP devices.php, these variants are noindex,follow and
- * canonicalise to the clean archive (search → home).
+ * canonicalise to the clean archive (search → home), except plain ?page=N,
+ * which is indexable and canonicalises to itself.
  */
 export const dynamic = "force-dynamic"
 
@@ -38,7 +40,17 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const t = await target(await props.searchParams)
   if (!t) return {}
   const s = await getSiteSettings()
-  const robots = { index: false, follow: true }
+  // ?page=N on its own is a real archive page: indexable with its own
+  // canonical. Any filter/sort/search param keeps the noindex behaviour.
+  const onlyPage = t.kind !== "search" && Object.keys(t.params).every((k) => k === "page")
+  let page = 1
+  if (t.kind !== "search" && onlyPage) {
+    page = (await buildListing({ kind: t.kind, handle: t.handle, basePath: t.path }, t.params)).page
+  }
+  const paged = page > 1
+  const robots = { index: onlyPage, follow: true }
+  const canonical = canonicalUrl(paged ? `${t.path}?page=${page}` : t.path)
+  const pageTitle = (title?: string) => (paged && title ? `${title} – Page ${page}` : title)
   if (t.kind === "search") {
     const q = String(t.params.q || t.params.search || "").trim()
     return {
@@ -49,14 +61,14 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   }
   if (t.kind === "brand") {
     const b: any = (await getBrandByPath([t.handle!]))?.brand
-    return { title: b?.seo_title || b?.name, description: b?.seo_description || undefined, robots, alternates: { canonical: canonicalUrl(t.path) } }
+    return { title: pageTitle(b?.seo_title || b?.name), description: b?.seo_description || undefined, robots, alternates: { canonical } }
   }
   const c: any = await getCategoryByHandle([t.handle!])
   return {
-    title: c?.metadata?.meta_title || c?.name,
+    title: pageTitle(c?.metadata?.meta_title || c?.name),
     description: c?.metadata?.meta_description || undefined,
     robots,
-    alternates: { canonical: canonicalUrl(t.path) },
+    alternates: { canonical },
   }
 }
 
