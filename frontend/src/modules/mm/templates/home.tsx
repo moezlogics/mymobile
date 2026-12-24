@@ -1,3 +1,4 @@
+import { comparePath, curatedPairs } from "@modules/mm/lib/compare-pairs"
 import Link from "next/link"
 import { listBrands } from "@lib/data/brands"
 import { listBlogPosts, postPath } from "@lib/data/blog"
@@ -50,6 +51,8 @@ export function popularPairs(all: MmDevice[], limit = 12): [MmDevice, MmDevice][
     seen.add(key)
     out.push([a, b])
   }
+  // Pairs with a static indexable page come first, so they get internal links.
+  for (const [a, b] of curatedPairs(all)) add(a, b)
   for (let i = 0; i < pool.length; i++) {
     for (let j = i + 1; j < Math.min(pool.length, i + 5); j++) {
       const p1 = Math.max(1, devicePrice(pool[i]))
@@ -379,7 +382,7 @@ export default async function MmHome() {
             </div>
             <div className="cmp-suggest-grid" id="homeCmpSuggestGrid">
               {pairs.map(([a, b]) => (
-                <Link className="cmp-suggest-card" href={`/compare/?d=${a.handle},${b.handle}`} key={`${a.handle}-${b.handle}`}>
+                <Link className="cmp-suggest-card" href={comparePath(a.handle, b.handle)} key={`${a.handle}-${b.handle}`}>
                   {[a, b].map((x, i) => (
                     <PairSide key={x.handle} d={x} vs={i === 0} />
                   ))}

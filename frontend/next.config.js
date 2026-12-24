@@ -284,6 +284,12 @@ const nextConfig = {
       { source: "/compare.php", destination: "/compare/", statusCode: 301 },
       { source: "/blog.php", destination: "/blog/", statusCode: 301 },
       { source: "/blog/search/", destination: "/", statusCode: 302 },
+      // Misspelled slugs, renamed Dec 2026 (every prefix that used to resolve).
+      { source: "/:prefix/redmi-notes-12s/", destination: "/products/redmi-note-12s/", statusCode: 301 },
+      { source: "/redmi-notes-12s/", destination: "/products/redmi-note-12s/", statusCode: 301 },
+      { source: "/blog/:category/inifnix-hot-70-pro-vs-tecno-camon-50-pro/", destination: "/blog/news/infinix-hot-70-pro-vs-tecno-camon-50-pro/", statusCode: 301 },
+      { source: "/blog/inifnix-hot-70-pro-vs-tecno-camon-50-pro/", destination: "/blog/news/infinix-hot-70-pro-vs-tecno-camon-50-pro/", statusCode: 301 },
+      { source: "/inifnix-hot-70-pro-vs-tecno-camon-50-pro/", destination: "/blog/news/infinix-hot-70-pro-vs-tecno-camon-50-pro/", statusCode: 301 },
       { source: "/device/:slug/", destination: "/products/:slug/", statusCode: 301 },
       { source: "/tag/:slug/", destination: "/blog/tag/:slug/", statusCode: 301 },
       { source: "/author/:slug/", destination: "/blog/author/:slug/", statusCode: 301 },

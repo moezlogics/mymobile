@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getBaseURL } from "@lib/util/env"
+import { comparePath, curatedPairs } from "@modules/mm/lib/compare-pairs"
 
 /**
  * /sitemap.xml — the same URL set the PHP sitemap.php published, in the
@@ -10,6 +11,7 @@ import { getBaseURL } from "@lib/util/env"
  *   /{brand}/                 every active brand
  *   /products/{slug}/         every published device (+ image:image)
  *   /category/{slug}/         every device category
+ *   /compare/{a}-vs-{b}/      curated comparisons (compare-pairs.ts)
  *   /blog/{cat}/{post}/       every published post (+ image:image)
  *   /blog/category/{slug}/    blog categories with posts
  *   /blog/tag/{slug}/         tags with posts
@@ -82,6 +84,11 @@ export async function GET() {
     products.flatMap((p: any) => (p.categories || []).map((c: any) => c.handle))
   )
 
+  // A listing changes when a phone in it does, so its lastmod is the newest
+  // phone's date — not the brand/category row, which imports touch in bulk.
+  const newest = (list: any[]): string | undefined =>
+    list.map((p) => p.updated_at).filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+
   const entries: Entry[] = [{ loc: url("/") }, { loc: url("/brands/") }, { loc: url("/blog/") }]
   for (const k of ["about", "contact"]) {
     const p = kindPage(k)
@@ -89,7 +96,7 @@ export async function GET() {
   }
   for (const b of brandsRes?.brands || []) {
     if (b.is_active === false || b.parent_id || !usedBrands.has(b.handle)) continue
-    entries.push({ loc: url(`/${b.handle}/`), lastmod: b.updated_at })
+    entries.push({ loc: url(`/${b.handle}/`), lastmod: newest(products.filter((p) => p.metadata?.brand_handle === b.handle)) })
   }
   for (const p of products) {
     const imgs = [p.thumbnail, ...(p.images || []).map((i: any) => i.url)].filter(Boolean)
@@ -101,7 +108,10 @@ export async function GET() {
   }
   for (const c of catsRes?.product_categories || []) {
     if (c.is_internal || !usedProductCats.has(c.handle)) continue
-    entries.push({ loc: url(`/category/${c.handle}/`), lastmod: c.updated_at })
+    entries.push({ loc: url(`/category/${c.handle}/`), lastmod: newest(products.filter((p) => (p.categories || []).some((x: any) => x.handle === c.handle))) })
+  }
+  for (const [a, b] of curatedPairs(products)) {
+    entries.push({ loc: url(comparePath(a.handle, b.handle)), lastmod: newest([a, b]) })
   }
   const usedCats = new Set<string>()
   const usedTags = new Set<string>()

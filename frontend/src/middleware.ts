@@ -103,7 +103,9 @@
       u.searchParams.set("__path", pathname)
       request.nextUrl.searchParams.forEach((v, k) => u.searchParams.append(k, v))
       const res = NextResponse.rewrite(u)
-      res.headers.set("X-Robots-Tag", "noindex, follow")
+      // Plain pagination (?page=N alone) is indexable; filters/sort/search are not.
+      const onlyPage = pathname !== "/mobiles/" && [...request.nextUrl.searchParams.keys()].every((k) => k === "page")
+      if (!onlyPage) res.headers.set("X-Robots-Tag", "noindex, follow")
       return res
     }
 
@@ -126,7 +128,7 @@
       request.cookies.get("_medusa_jwt") || request.cookies.get("_medusa_cart_id")
     const isPrivatePath = ["/account", "/cart", "/checkout", "/order", "/compare"].some(
       (p) => pathname === p || pathname.startsWith(p + "/")
-    )
+    ) && !/^\/compare\/[a-z0-9-]+-vs-[a-z0-9-]+\/$/.test(pathname) // static comparison pages are public
     const cacheableAnon =
       request.method === "GET" && !isUserBound && !isPrivatePath
 

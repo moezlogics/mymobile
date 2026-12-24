@@ -6,6 +6,10 @@ import { getBaseURL } from "@lib/util/env"
  * transactional routes the new ecommerce storefront adds (account, cart,
  * checkout, order, auth). Legacy disallows for PHP-only endpoints stay so any
  * stale links to them are never crawled.
+ *
+ * ?page=N is crawlable so Google can walk paginated archives. /compare/ stays
+ * closed except the curated static pages (modules/mm/lib/compare-pairs.ts): the
+ * longer Allow rule wins over Disallow.
  */
 export default function robots(): MetadataRoute.Robots {
   const baseUrl = getBaseURL().replace(/\/+$/, "")
@@ -32,7 +36,6 @@ export default function robots(): MetadataRoute.Robots {
     "/*?*min_price=",
     "/*?*max_price=",
     "/*?q=",
-    "/*?*page=",
     // new storefront — transactional / personal
     "/account",
     "/account/",
@@ -49,7 +52,7 @@ export default function robots(): MetadataRoute.Robots {
   ]
 
   return {
-    rules: [{ userAgent: "*", allow: ["/", "/cache/img/"], disallow }],
+    rules: [{ userAgent: "*", allow: ["/", "/cache/img/", "/compare/*-vs-*/$"], disallow }],
     sitemap: `${baseUrl}/sitemap.xml`,
   }
 }
